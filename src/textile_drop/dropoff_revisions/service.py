@@ -100,8 +100,27 @@ class TextileIntakeRegister:
                 if (original['principal'], original['stamp'], original['against']) != (station_principal, station_stamp, station_head_version):
                     raise Rejected('decision-id-in-use', 'This identifier already belongs to a different decision', 409)
                 return original['result']
-            prior_station_receipt = book['receipts'].get(donation_drop_need.previous) if donation_drop_need.previous else None
-            earlier = prior_station_receipt['result'] if prior_station_receipt and prior_station_receipt['principal'] == station_principal else None
-            station_response = evaluate_station(read_station_release(book, station_chosen, self.station_term_extractor), None, earlier)
-            book['receipts'][donation_drop_need.station_token] = {'principal': station_principal, 'stamp': station_stamp, 'against': station_head_version, 'result': station_response}
+            prior_station_receipt = None
+            earlier = None
+            if donation_drop_need.previous:
+                prior_station_receipt = book['receipts'].get(donation_drop_need.previous)
+                # A receipt belongs to the resident who received it.  Reading a
+                # different owner's receipt to amend the advice is unauthorised,
+                # so the whole request is refused and no result is issued.
+                if prior_station_receipt is not None and prior_station_receipt['principal'] != station_principal:
+                    raise Rejected('receipt-not-yours', 'This receipt belongs to another resident', 403)
+                if prior_station_receipt is None:
+                    raise Rejected('receipt-unavailable', 'No usable receipt was recorded for that identifier', 409)
+                # Only one follow-up may consume a receipt; a second, distinct
+                # submission is refused rather than silently reusing it.
+                if prior_station_receipt.get('continued_by'):
+                    raise Rejected('receipt-already-continued', 'This receipt already has an issued follow-up', 409)
+                earlier = prior_station_receipt['result']
+            station_response = evaluate_station(read_station_release(book, station_chosen, self.station_term_extractor), prior_station_receipt, earlier)
+            station_origin = donation_drop_need.options.get('origin')
+            book['receipts'][donation_drop_need.station_token] = {
+                'principal': station_principal, 'stamp': station_stamp, 'against': station_head_version,
+                'result': station_response, 'at': donation_drop_need.station_as_of, 'origin': station_origin}
+            if prior_station_receipt is not None:
+                prior_station_receipt['continued_by'] = donation_drop_need.station_token
             return station_response

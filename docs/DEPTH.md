@@ -15,6 +15,7 @@
 | M5 现场排队特征 | 现场排队特征 | `/api/textiles/dropoffs` | `src/textile_drop/visit_observations/contracts.py` `src/textile_drop/visit_observations/observations.py` `src/textile_drop/visit_observations/service.py` | `tests/test_visit_observations.py` |
 | M6 步行与等待顺序 | 步行与等待顺序 | `/api/textiles/dropoffs` | `src/textile_drop/detour_order/contracts.py` `src/textile_drop/detour_order/selection.py` `src/textile_drop/detour_order/service.py` | `tests/test_detour_order.py` |
 | M7 捐赠点建议 | 捐赠点建议 | `/api/textiles/dropoffs` | `src/textile_drop/donation_advice/contracts.py` `src/textile_drop/donation_advice/receipt.py` `src/textile_drop/donation_advice/service.py` | `tests/test_donation_advice.py` |
+| M8 续单投递建议 | 续单留站或改道 | `/api/textiles/dropoffs` | `src/textile_drop/continuation_advice/contracts.py` `src/textile_drop/continuation_advice/service.py` | `tests/test_continuation_advice.py` |
 
 ## 边界条件与证据
 
@@ -27,3 +28,7 @@
 | TRAP-42 | 观察数据发生在请求以后 | 未来记录抬高线上值 | 观测和接收时间同时对齐 | `src/textile_drop/visit_observations/observations.py` | `tests/test_visit_observations.py::TestOperationalSignals::test_invalid_source_clock_is_excluded` |
 | TRAP-32 | 无效排序数值 | NaN 破坏顺序和 JSON | 在排序前拦截非有限值 | `src/textile_drop/detour_order/selection.py` | `tests/test_detour_order.py::TestLiveSelection::test_irrelevant_numeric_outlier_does_not_propagate` |
 | TRAP-19 | 异常发布中的业务前置条件 | 按正常流程继续下发项目 | 输出领域兜底或对应经核验的备用估算 | `src/textile_drop/donation_advice/receipt.py` | `tests/test_donation_advice.py::TestIssuedResult::test_malformed_input_yields_an_auditable_fallback` |
+| TRAP-21 | 借他人回执改查 | 用别人的回执骗取改道建议 | 校验回执业主，越权请求整单退回 | `src/textile_drop/dropoff_revisions/service.py` | `tests/test_continuation_advice.py::TestContinuation::test_other_residents_receipt_is_refused_and_issues_nothing` |
+| TRAP-22 | 同一回执多次续单 | 两份改查都下发互相矛盾的路线 | 回执只允许消费一次，第二份 409 | `src/textile_drop/dropoff_revisions/service.py` | `tests/test_continuation_advice.py::TestContinuation::test_same_receipt_cannot_produce_two_followups` |
+| TRAP-23 | 续单派往已不收新类别的原站 | 居民到站后被拒收 | 原站须通过改查后的召回与资格筛选 | `src/textile_drop/continuation_advice/service.py` | `tests/test_continuation_advice.py::TestContinuation::test_origin_does_not_accept_newly_requested_category` |
+| TRAP-24 | 估算误差内的微小领先触发改道 | 多走又多等 | 替代站仅在误差上界内仍更早时才改道 | `src/textile_drop/continuation_advice/service.py` | `tests/test_continuation_advice.py::TestContinuation::test_marginal_alternate_gain_is_not_a_reason_to_detour` |

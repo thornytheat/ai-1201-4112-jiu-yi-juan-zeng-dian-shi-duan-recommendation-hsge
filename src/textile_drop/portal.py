@@ -9,6 +9,7 @@ from .collection_capacity.service import screen_textile_intakes, visible_textile
 from .visit_observations.service import context_for_textile_intakes 
 from .detour_order.service import order_station_matches
 from .donation_advice.service import write_donation_advice
+from .continuation_advice.service import ContinuationNeed, plan_continuation
 
 TITLE = '旧衣捐赠点时段推荐'
 PACKAGE = 'textile_drop'
@@ -31,7 +32,7 @@ class TextileIntakeDesk:
     def search(self, station_request_body, actor):
         donation_drop_need = DonationDropNeed.from_body(station_request_body, actor)
 
-        def evaluate_station(station_edition, traffic, prior_station_receipt):
+        def evaluate_station(station_edition, prior_station_receipt, earlier):
             station_query = parse_station_query(donation_drop_need, station_edition.station_rules)
 
             station_visible, station_exclusions = visible_textile_intakes(station_edition, station_query)
@@ -39,9 +40,18 @@ class TextileIntakeDesk:
             station_eligible_pool = screen_textile_intakes(pool.station_matches, station_query, station_edition.station_rules)
             if station_exclusions:
                 station_eligible_pool = replace(station_eligible_pool, station_rejections=station_eligible_pool.station_rejections | station_exclusions)
-            contextual = context_for_textile_intakes(station_eligible_pool.station_eligible, station_query, station_edition, traffic)
+            contextual = context_for_textile_intakes(station_eligible_pool.station_eligible, station_query, station_edition, None)
             selected = order_station_matches(contextual, station_query, station_edition.station_rules)
-            return write_donation_advice(station_edition, station_query, pool, station_eligible_pool, contextual, selected)
+            advice = write_donation_advice(station_edition, station_query, pool, station_eligible_pool, contextual, selected)
+            if earlier is not None:
+                need = ContinuationNeed.from_options(donation_drop_need.options)
+                plan = plan_continuation(edition=station_edition, query=station_query, candidates=selected.found, recalled=pool.station_matches,
+                                         prior_result=earlier,
+                                         prior_origin=(prior_station_receipt or {}).get('origin'),
+                                         prior_at=(prior_station_receipt or {}).get('at'), need=need)
+                advice['continuation'] = plan.as_dict()
+                advice['previous_release'] = (prior_station_receipt or {}).get('against')
+            return advice
 
         return self.station_registry.decide(donation_drop_need, station_request_body, evaluate_station)
 
